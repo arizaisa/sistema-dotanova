@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<script type="application/json" id="cowork-artifact-meta">
+{
+  "name": "Sistema Gestión DotaNova",
+  "schemaVersion": 1,
+  "description": "Sistema unificado: calendario mensual como dashboard principal, pipeline de contenido (kanban) y tracker de proyectos. LocalStorage para persistencia. Reutilizable mes a mes. Compatible con GitHub/Vercel.",
+  "mcpTools": [],
+  "mcpServerNames": []
+}
+</script>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sistema DotaNova</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f1f5f9;color:#1e293b;font-size:13px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+/* HEADER */
+.hdr{background:#0A0A0A;color:#fff;padding:9px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0;flex-wrap:wrap}
+.hdr-logo{width:30px;height:30px;background:#F0BF4C;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;color:#0A0A0A;flex-shrink:0}
+.hdr-info{flex:1;min-width:120px}
+.hdr-title{font-weight:800;font-size:13px}
+.hdr-sub{font-size:10px;color:#64748b;margin-top:1px}
+.month-nav{display:flex;align-items:center;gap:5px}
+.mnbtn{background:#1e293b;border:none;color:#94a3b8;cursor:pointer;width:24px;height:24px;border-radius:5px;font-size:14px;display:flex;align-items:center;justify-content:center;transition:background .15s}
+.mnbtn:hover{background:#334155;color:#fff}
+.month-label{font-weight:700;font-size:12px;min-width:90px;text-align:center;color:#fff}
+.acct-pills{display:flex;gap:4px;flex-wrap:wrap}
+.apill{padding:2px 7px;border-radius:8px;font-size:9px;font-weight:700}
+.apill.paused{opacity:.45;text-decoration:line-through}
+.gear-btn{background:#1e293b;border:none;color:#94a3b8;cursor:pointer;width:26px;height:26px;border-radius:5px;font-size:14px;display:flex;align-items:center;justify-content:center;transition:background .15s}
+.gear-btn:hover{color:#fff;background:#334155}
+
+/* TABS */
+.tabs{background:#fff;border-bottom:1px solid #e2e8f0;display:flex;padding:0 16px;flex-shrink:0}
+.tab{padding:9px 13px;font-size:11px;font-weight:600;cursor:pointer;border-bottom:2.5px solid transparent;color:#64748b;white-space:nowrap;transition:color .15s}
+.tab.active{color:#0A0A0A;border-bottom-color:#F0BF4C}
+.tab:hover:not(.active){color:#1e293b}
+
+/* MAIN */
+.main{flex:1;display:flex;overflow:hidden}
+.tab-content{display:none;width:100%;height:100%}
+.tab-content.active{display:flex}
+
+/* ── CALENDAR ── */
+.cal-wrap{display:flex;width:100%;height:100%;overflow:hidden}
+.cal-grid-area{flex:1;overflow-y:auto;padding:14px;min-width:0}
+.cal-month-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-day-hdr{text-align:center;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#94a3b8;padding:4px 0}
+.cal-cell{background:#fff;border-radius:8px;border:1.5px solid #e2e8f0;padding:6px;min-height:72px;cursor:pointer;transition:border-color .15s}
+.cal-cell:hover{border-color:#F0BF4C}
+.cal-cell.selected{border-color:#0A0A0A;box-shadow:0 0 0 1px #0A0A0A}
+.cal-cell.today{background:#fffbeb;border-color:#F0BF4C}
+.cal-cell.empty{background:#f8fafc;cursor:default;border-color:transparent}
+.cal-cell.empty:hover{border-color:transparent}
+.cal-day-num{font-size:11px;font-weight:700;color:#475569;margin-bottom:4px}
+.cal-cell.today .cal-day-num{color:#d97706}
+.cal-badges{display:flex;flex-direction:column;gap:2px}
+.cal-badge{border-radius:4px;padding:1px 5px;font-size:9px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.cal-badge.paused{opacity:.3}
+.cal-task-dots{display:flex;gap:3px;flex-wrap:wrap;margin-top:3px}
+.cal-tdot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.cal-week-row{grid-column:1/-1;background:#0A0A0A;border-radius:7px;padding:5px 10px;margin:6px 0 2px;display:flex;align-items:center;justify-content:space-between}
+.cal-week-label{font-size:10px;font-weight:800;color:#F0BF4C}
+.cal-week-arc{font-size:9px;color:#64748b;font-style:italic}
+
+/* DAY PANEL */
+.day-panel{width:290px;flex-shrink:0;background:#fff;border-left:1px solid #e2e8f0;display:flex;flex-direction:column;overflow:hidden}
+.dp-hdr{background:#0A0A0A;color:#fff;padding:11px 14px}
+.dp-hdr h3{font-size:12px;font-weight:700}
+.dp-hdr p{font-size:10px;color:#94a3b8;margin-top:1px}
+.dp-body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.dp-empty{text-align:center;padding:30px 0;color:#94a3b8;font-size:11px}
+.dp-section-hdr{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.7px;color:#94a3b8;border-bottom:1px solid #f1f5f9;padding-bottom:5px;margin-bottom:6px}
+.dp-piece{border-radius:8px;padding:8px 10px;border:1px solid #e2e8f0;margin-bottom:5px}
+.dp-piece.paused{opacity:.45}
+.dp-piece-acct{font-size:9px;font-weight:700;margin-bottom:3px}
+.dp-piece-title{font-size:11px;font-weight:600;line-height:1.3;margin-bottom:5px}
+.dp-piece-fmt{font-size:9px;color:#64748b;margin-bottom:5px;display:flex;align-items:center;gap:4px}
+.dp-task{border-radius:8px;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:5px}
+.dp-task-proj{font-size:9px;font-weight:700;margin-bottom:3px}
+.dp-task-name{font-size:11px;font-weight:600;line-height:1.3;margin-bottom:4px}
+.dp-task-resp{font-size:9px;color:#64748b;margin-bottom:5px}
+
+/* STATUS BUTTONS */
+.sbtn{padding:2px 8px;border-radius:6px;font-size:9px;font-weight:700;cursor:pointer;border:none;transition:opacity .15s}
+.sbtn:hover{opacity:.8}
+.s-pend{background:#f1f5f9;color:#475569}
+.s-crea{background:#fef9c3;color:#713f12}
+.s-list{background:#dbeafe;color:#1d4ed8}
+.s-apro{background:#dcfce7;color:#15803d}
+.s-publ{background:#0A0A0A;color:#F0BF4C}
+.s-desc{background:#e2e8f0;color:#64748b}
+.s-encu{background:#fef3c7;color:#92400e}
+.s-comp{background:#dcfce7;color:#15803d}
+.s-bloq{background:#fee2e2;color:#b91c1c}
+.s-paus{background:#e2e8f0;color:#64748b}
+
+/* ── PIPELINE ── */
+.pipe-wrap{width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden}
+.pipe-bar{padding:9px 16px;background:#fff;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex-shrink:0}
+.week-btns{display:flex;gap:4px}
+.wbtn{padding:5px 12px;border-radius:7px;font-size:10px;font-weight:700;cursor:pointer;border:1.5px solid #e2e8f0;background:#fff;color:#475569;transition:all .15s}
+.wbtn.active{background:#0A0A0A;color:#F0BF4C;border-color:#0A0A0A}
+.pipe-arc{font-size:10px;color:#64748b;font-style:italic}
+.pipe-kanban{flex:1;overflow-x:auto;overflow-y:hidden;padding:12px 16px;display:flex;gap:8px}
+.pipe-col{width:195px;flex-shrink:0;display:flex;flex-direction:column}
+.pipe-col-hdr{text-align:center;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;padding:6px;border-radius:7px 7px 0 0}
+.pipe-col-body{background:#f8fafc;border-radius:0 0 7px 7px;border:1px solid #e2e8f0;border-top:none;padding:6px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;flex:1}
+.st-pend{background:#f1f5f9;color:#64748b}
+.st-crea{background:#fef9c3;color:#713f12}
+.st-list{background:#dbeafe;color:#1d4ed8}
+.st-apro{background:#dcfce7;color:#15803d}
+.st-publ{background:#0A0A0A;color:#F0BF4C}
+.pc-card{background:#fff;border-radius:7px;border:1px solid #e2e8f0;padding:8px;cursor:grab;transition:box-shadow .15s;position:relative}
+.pc-card:hover{box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.pc-card.paused{opacity:.4}
+.pc-card.dragging{opacity:.35;transform:rotate(1.5deg);box-shadow:0 6px 20px rgba(0,0,0,.15);cursor:grabbing}
+.pipe-col-body.drag-over{background:#fef9e7;border-color:#F0BF4C;outline:2px dashed #F0BF4C;outline-offset:-2px}
+.pc-card-acct{font-size:9px;font-weight:700;margin-bottom:3px}
+.pc-card-title{font-size:10px;font-weight:600;line-height:1.3;margin-bottom:5px;padding-right:22px}
+.pc-card-meta{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.pilar-tag{padding:1px 5px;border-radius:4px;font-size:8px;font-weight:700}
+.fmt-tag{font-size:8px;color:#94a3b8}
+.adv-btn{position:absolute;top:6px;right:5px;width:18px;height:18px;border-radius:4px;background:#f1f5f9;border:none;cursor:pointer;font-size:11px;display:flex;align-items:center;justify-content:center;color:#475569}
+.adv-btn:hover{background:#e2e8f0}
+
+/* ── PROJECTS ── */
+.proj-wrap{width:100%;height:100%;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.proj-add-btn{display:flex;align-items:center;gap:6px;padding:9px 14px;background:#0A0A0A;color:#F0BF4C;border:none;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;align-self:flex-start;transition:opacity .15s}
+.proj-add-btn:hover{opacity:.85}
+
+/* ── IDEAS ── */
+.ideas-wrap{width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden}
+.ideas-input-bar{padding:12px 16px;background:#fff;border-bottom:1px solid #e2e8f0;display:flex;gap:8px;flex-shrink:0}
+.ideas-input{flex:1;border:1.5px solid #e2e8f0;border-radius:8px;padding:8px 12px;font-size:12px;font-family:inherit;color:#1e293b;transition:border-color .15s}
+.ideas-input:focus{outline:none;border-color:#F0BF4C}
+.ideas-tag-sel{border:1.5px solid #e2e8f0;border-radius:8px;padding:8px 10px;font-size:11px;background:#fff;font-family:inherit;color:#475569;cursor:pointer}
+.ideas-tag-sel:focus{outline:none;border-color:#F0BF4C}
+.ideas-add-btn{padding:8px 14px;background:#0A0A0A;color:#F0BF4C;border:none;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}
+.ideas-add-btn:hover{opacity:.85}
+.ideas-grid{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-wrap:wrap;gap:10px;align-content:flex-start}
+.idea-card{background:#fff;border-radius:10px;border:1px solid #e2e8f0;padding:12px 14px;width:calc(33.33% - 7px);min-width:200px;position:relative;display:flex;flex-direction:column;gap:8px;transition:box-shadow .15s}
+.idea-card:hover{box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.idea-card-tag{font-size:9px;font-weight:700;padding:2px 7px;border-radius:6px;align-self:flex-start}
+.idea-card-text{font-size:12px;line-height:1.5;color:#1e293b;flex:1;white-space:pre-wrap}
+.idea-card-date{font-size:9px;color:#94a3b8}
+.idea-del{position:absolute;top:8px;right:8px;background:none;border:none;color:#cbd5e1;cursor:pointer;font-size:14px;line-height:1;padding:2px}
+.idea-del:hover{color:#ef4444}
+.ideas-empty{width:100%;text-align:center;padding:40px 0;color:#94a3b8;font-size:12px}
+@media(max-width:800px){.idea-card{width:calc(50% - 5px)}}
+@media(max-width:500px){.idea-card{width:100%}}
+.proj-summary{display:flex;gap:8px;flex-wrap:wrap}
+.proj-stat{background:#fff;border-radius:8px;padding:10px 14px;text-align:center;border:1px solid #e2e8f0;min-width:80px}
+.proj-stat strong{display:block;font-size:18px;font-weight:800}
+.proj-stat span{font-size:9px;color:#64748b;display:block;margin-top:1px}
+.proj-card{background:#fff;border-radius:10px;border:1px solid #e2e8f0;overflow:hidden}
+.proj-card-hdr{padding:10px 14px;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+.proj-card-hdr:hover{background:#f8fafc}
+.proj-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.proj-name{font-size:12px;font-weight:700;flex:1}
+.proj-bar{height:4px;background:#f1f5f9;border-radius:2px;flex-shrink:0;width:80px;overflow:hidden}
+.proj-fill{height:100%;border-radius:2px;transition:width .3s}
+.proj-pct{font-size:10px;font-weight:700;color:#64748b;min-width:30px;text-align:right}
+.proj-chevron{color:#94a3b8;font-size:13px;transition:transform .2s;display:inline-block}
+.proj-chevron.open{transform:rotate(90deg)}
+.proj-tasks{padding:0 14px 10px;display:flex;flex-direction:column;gap:4px}
+.proj-task-row{padding:7px 10px;background:#f8fafc;border-radius:7px;display:flex;align-items:flex-start;gap:8px}
+.proj-task-sem{font-size:9px;font-weight:700;color:#94a3b8;min-width:18px;padding-top:1px}
+.proj-task-info{flex:1}
+.proj-task-name{font-size:10px;font-weight:600;line-height:1.3}
+.proj-task-resp{font-size:9px;color:#64748b;margin-top:2px}
+.proj-task-fecha{font-size:9px;color:#94a3b8;margin-top:1px}
+
+/* MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px}
+.modal-overlay.hidden{display:none}
+.modal{background:#fff;border-radius:12px;width:100%;max-width:450px;max-height:85vh;overflow-y:auto;padding:20px}
+.modal-hdr{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px;gap:10px}
+.modal-hdr h3{font-size:14px;font-weight:700;line-height:1.3;flex:1}
+.modal-close{background:none;border:none;font-size:18px;cursor:pointer;color:#64748b;padding:0 4px;flex-shrink:0}
+.modal-close:hover{color:#1e293b}
+.mf{margin-bottom:12px}
+.mf label{display:block;font-size:9px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+.mf p{font-size:11px;color:#1e293b;line-height:1.4}
+.mf textarea{width:100%;border:1px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;resize:vertical;min-height:50px;font-family:inherit;color:#1e293b}
+.mf textarea:focus{outline:none;border-color:#F0BF4C}
+.mf select{width:100%;border:1px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;background:#fff;font-family:inherit;color:#1e293b}
+.modal-actions{display:flex;gap:8px;margin-top:16px}
+.btn-primary{flex:1;padding:8px;background:#0A0A0A;color:#F0BF4C;border:none;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer}
+.btn-secondary{padding:8px 14px;background:#f1f5f9;color:#475569;border:none;border-radius:7px;font-size:11px;font-weight:600;cursor:pointer}
+.acct-toggle-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f1f5f9}
+.acct-toggle-row:last-child{border-bottom:none}
+.tog{width:34px;height:18px;background:#e2e8f0;border-radius:9px;cursor:pointer;position:relative;transition:background .2s;border:none}
+.tog.on{background:#22c55e}
+.tog::after{content:'';position:absolute;width:14px;height:14px;background:#fff;border-radius:50%;top:2px;left:2px;transition:left .2s}
+.tog.on::after{left:18px}
+.info-banner{background:#fef3c7;color:#92400e;padding:8px 10px;border-radius:7px;font-size:10px;margin-bottom:12px;line-height:1.4}
+
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:2px}
+
+@media(max-width:640px){
+  .day-panel{display:none}
+  .cal-grid-area{padding:8px}
+  .cal-cell{min-height:55px}
+  .hdr{gap:6px}
+  .acct-pills{display:none}
+}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-logo">DN</div>
+  <div class="hdr-info">
+    <div class="hdr-title">Sistema de Gestión · DotaNova</div>
+    <div class="hdr-sub">Contenido · Proyectos · Calendario</div>
+  </div>
+  <div class="month-nav">
+    <button class="mnbtn" onclick="changeMonth(-1)">‹</button>
+    <span class="month-label" id="month-label"></span>
+    <button class="mnbtn" onclick="changeMonth(1)">›</button>
+  </div>
+  <div class="acct-pills" id="acct-pills-hdr"></div>
+  <button class="gear-btn" onclick="openSettings()" title="Configuración">⚙</button>
+</header>
+
+<nav class="tabs">
+  <div class="tab active" id="tab-cal"  onclick="switchTab('cal')">📅 Calendario</div>
+  <div class="tab" id="tab-pipe" onclick="switchTab('pipe')">📋 Contenido</div>
+  <div class="tab" id="tab-proj" onclick="switchTab('proj')">🗂️ Proyectos</div>
+  <div class="tab" id="tab-ideas" onclick="switchTab('ideas')">💡 Ideas</div>
+</nav>
+
+<div class="main">
+  <div class="tab-content active" id="tc-cal">
+    <div class="cal-wrap">
+      <div class="cal-grid-area" id="cal-grid-area"></div>
+      <div class="day-panel" id="day-panel">
+        <div class="dp-hdr">
+          <h3 id="dp-title">Selecciona un día</h3>
+          <p id="dp-sub">Haz clic en cualquier día del calendario</p>
+        </div>
+        <div class="dp-body" id="dp-body">
+          <div class="dp-empty">↑ Haz clic en un día para ver las actividades programadas.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-content" id="tc-pipe">
+    <div class="pipe-wrap">
+      <div class="pipe-bar">
+        <div class="week-btns" id="week-btns"></div>
+        <span class="pipe-arc" id="pipe-arc-label"></span>
+      </div>
+      <div class="pipe-kanban" id="pipe-kanban"></div>
+    </div>
+  </div>
+
+  <div class="tab-content" id="tc-proj">
+    <div class="proj-wrap" id="proj-wrap"></div>
+  </div>
+
+  <div class="tab-content" id="tc-ideas">
+    <div class="ideas-wrap">
+      <div class="ideas-input-bar">
+        <input class="ideas-input" id="idea-input" type="text" placeholder="Escribe una idea rápida para contenido…" onkeydown="if(event.key==='Enter')addIdea()">
+        <select class="ideas-tag-sel" id="idea-tag">
+          <option value="">Sin cuenta</option>
+          <option value="IG Empresa">📸 IG Empresa</option>
+          <option value="IG Personal">👤 IG Personal</option>
+          <option value="LI Empresa">🏢 LI Empresa</option>
+          <option value="LI Personal">💼 LI Personal</option>
+        </select>
+        <button class="ideas-add-btn" onclick="addIdea()">+ Añadir</button>
+      </div>
+      <div class="ideas-grid" id="ideas-grid"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay hidden" id="modal-overlay" onclick="closeModal(event)">
+  <div class="modal" id="modal-box"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+// SEED DATA — Mayo 2026
+// ═══════════════════════════════════════════════
+const SEED_2026_05 = {
+  pausedAccounts: ['IG Personal'],
+  pieces: [
+    // S1 — Arranque con Intención (4–10 mayo)
+    {id:'s101',sem:'S1',date:'2026-05-04',acct:'IG Empresa',fmt:'Reel/Video',pilar:'P4',title:'Detrás de escenas: fabricamos la dotación',angle:'Tour de planta mostrando proceso de producción',cta:'¿Tienes un proyecto próximo? Cuéntanos.',hookA:'Así se fabrica la dotación que protege a tu equipo.',hookB:'Detrás de cada EPP hay un proceso que pocas veces se muestra.',notes:'Pieza collab con IG Personal',status:'Pendiente'},
+    {id:'s101b',sem:'S1',date:'2026-05-04',acct:'IG Personal',fmt:'Reel/Video',pilar:'P4',title:'[Collab] Detrás de escenas: el jefe en planta',angle:'El jefe explica el proceso de fabricación',cta:'¿Quieres saber más sobre nuestro proceso?',hookA:'Este es el lugar donde todo empieza.',hookB:'Hoy te muestro lo que pocas veces se ve.',notes:'Collab con IG Empresa',status:'Pendiente'},
+    {id:'s102',sem:'S1',date:'2026-05-05',acct:'LI Personal',fmt:'Post LI',pilar:'P1',title:'Lo que el silencio le dice a tu equipo sobre tu liderazgo',angle:'Reflexión sobre comunicación y liderazgo silencioso',cta:'¿Qué dice tu silencio?',hookA:'El líder que no comunica también está comunicando.',hookB:'Tu silencio tiene un mensaje. ¿Sabes cuál es?',notes:'',status:'Pendiente'},
+    {id:'s103',sem:'S1',date:'2026-05-05',acct:'LI Empresa',fmt:'Post LI',pilar:'P2',title:'Cómo la falta de dotación correcta frena los plazos en proyectos',angle:'Educativo: impacto operativo de la dotación inadecuada',cta:'Agenda una asesoría gratuita con nuestro equipo.',hookA:'Un proyecto bien equipado avanza más rápido.',hookB:'La dotación incorrecta cuesta más que la correcta.',notes:'',status:'Pendiente'},
+    {id:'s104',sem:'S1',date:'2026-05-06',acct:'IG Empresa',fmt:'Video animado',pilar:'P4',title:'Video animado uniforme ep.1 — Obra civil',angle:'Animación mostrando dotación específica para obra civil',cta:'¿Tu equipo tiene el equipo correcto para la obra?',hookA:'Ep.1: La dotación que mueve la obra civil.',hookB:'Cada sector tiene sus normas. ¿Las cumples?',notes:'Ep. 1 de 4 de la serie de videos animados',status:'Pendiente'},
+    {id:'s105',sem:'S1',date:'2026-05-07',acct:'LI Personal',fmt:'Post LI',pilar:'P1',title:'Tomar decisiones con información incompleta — y no paralizarse',angle:'Liderazgo: decisiones en condiciones de incertidumbre',cta:'¿Cómo tomas decisiones difíciles?',hookA:'Esperar la información perfecta es también una decisión.',hookB:'El líder que espera certeza pierde ventaja.',notes:'',status:'Pendiente'},
+    {id:'s106',sem:'S1',date:'2026-05-07',acct:'LI Empresa',fmt:'Carrusel',pilar:'P2',title:'EPP para obra civil: lo que exige la Resolución 0312 y lo que pocas empresas cumplen',angle:'Normativa: Resolución 0312 y cumplimiento real',cta:'Descarga nuestra guía de cumplimiento normativo.',hookA:'¿Tu empresa cumple la Resolución 0312?',hookB:'Lo que la norma dice vs. lo que las empresas hacen.',notes:'',status:'Pendiente'},
+    {id:'s107',sem:'S1',date:'2026-05-08',acct:'LI Personal',fmt:'Carrusel',pilar:'P6',title:'5 libros que cambiaron cómo gestiono mi empresa',angle:'Recomendaciones personales de libros de gestión',cta:'¿Cuál es tu libro favorito de gestión?',hookA:'Estos 5 libros cambiaron mi forma de liderar.',hookB:'Si vas a leer algo este mes, que sea esto.',notes:'',status:'Pendiente'},
+    {id:'s108',sem:'S1',date:'2026-05-08',acct:'IG Personal',fmt:'Carrusel',pilar:'P6',title:'Lo que estoy leyendo, escuchando y aplicando esta semana',angle:'Recomendaciones semanales personales',cta:'¿Qué estás consumiendo tú esta semana?',hookA:'Mi menú intelectual de esta semana.',hookB:'Lo que me tiene pensando esta semana.',notes:'',status:'Pendiente'},
+    {id:'s109',sem:'S1',date:'2026-05-09',acct:'IG Personal',fmt:'Post IG',pilar:'P5',title:'Lo que esta semana me enseñó sobre empezar bien',angle:'Reflexión del sábado sobre la primera semana del mes',cta:'¿Cómo fue tu primera semana de mayo?',hookA:'Empezar bien no es casualidad.',hookB:'La semana ya terminó. ¿Qué aprendiste?',notes:'',status:'Pendiente'},
+    // S2 — El Factor Humano (11–17 mayo)
+    {id:'s201',sem:'S2',date:'2026-05-11',acct:'IG Personal',fmt:'Post IG',pilar:'P5',title:'Lo que aprendí de las mujeres que me formaron',angle:'Día de la Madre: reflexión personal del jefe',cta:'¿A quién le debes lo que eres hoy?',hookA:'Hoy es el Día de la Madre. Y yo aprendí de las mejores.',hookB:'Hay mujeres que te forman sin que te des cuenta.',notes:'Día de la Madre — lunes 11 mayo',status:'Pendiente'},
+    {id:'s202',sem:'S2',date:'2026-05-12',acct:'LI Personal',fmt:'Post LI',pilar:'P1',title:'Por qué las reuniones largas son un síntoma, no el problema',angle:'Gestión: reuniones ineficientes como síntoma organizacional',cta:'¿Cuánto tiempo pierdes en reuniones inútiles?',hookA:'Las reuniones largas no son el problema. Son el síntoma.',hookB:'Si tus reuniones duran más de 45 min, algo está mal.',notes:'',status:'Pendiente'},
+    {id:'s203',sem:'S2',date:'2026-05-12',acct:'LI Empresa',fmt:'Post LI',pilar:'P2',title:'Las 3 razones por las que los proyectos de infraestructura fallan',angle:'Educativo: causas reales de fracaso en proyectos de infraestructura',cta:'¿Cuál es el mayor reto en tus proyectos?',hookA:'El 70% de los proyectos de infraestructura se retrasan. ¿Por qué?',hookB:'Tres razones que nadie quiere admitir.',notes:'',status:'Pendiente'},
+    {id:'s204',sem:'S2',date:'2026-05-13',acct:'IG Empresa',fmt:'Video animado',pilar:'P4',title:'Video animado uniforme ep.2 — Logística y transporte',angle:'Animación mostrando dotación para el sector logístico',cta:'¿Tu equipo de logística está correctamente equipado?',hookA:'Ep.2: La dotación que mueve la cadena logística.',hookB:'Logística + seguridad: la combinación que pocos optimizan.',notes:'Ep. 2 de 4',status:'Pendiente'},
+    {id:'s205',sem:'S2',date:'2026-05-14',acct:'LI Personal',fmt:'Post LI',pilar:'P1',title:'Lo que aprendí delegando mal — y cómo lo corregí',angle:'Liderazgo: errores de delegación y corrección',cta:'¿Delegas bien o solo distribuyes tareas?',hookA:'Durante años delegué mal. Aquí está lo que cambié.',hookB:'Delegar no es soltar. Es confiar con estructura.',notes:'',status:'Pendiente'},
+    {id:'s206',sem:'S2',date:'2026-05-14',acct:'LI Empresa',fmt:'Carrusel',pilar:'P2',title:'Los dolores más frecuentes de nuestros clientes en dotación',angle:'Social proof: dolores reales que DotaNova resuelve',cta:'¿Tu empresa tiene alguno de estos problemas?',hookA:'Esto es lo que más nos dicen nuestros clientes.',hookB:'5 problemas que soluciona una buena estrategia de dotación.',notes:'',status:'Pendiente'},
+    {id:'s207',sem:'S2',date:'2026-05-15',acct:'LI Personal',fmt:'Carrusel',pilar:'P6',title:'5 herramientas digitales que uso para gestionar mi empresa desde el celular',angle:'Recomendaciones: herramientas de gestión móvil para empresarios',cta:'¿Qué herramientas no puedes dejar de usar?',hookA:'Gestionar una empresa desde el celular es posible.',hookB:'Estas 5 apps me dan horas de vida cada semana.',notes:'',status:'Pendiente'},
+    {id:'s208',sem:'S2',date:'2026-05-15',acct:'IG Personal',fmt:'Carrusel',pilar:'P6',title:'Lo que estoy leyendo, escuchando y aplicando esta semana',angle:'Recomendaciones semanales S2',cta:'¿Qué estás consumiendo tú esta semana?',hookA:'Mi menú intelectual — semana 2 de mayo.',hookB:'Lo que me tiene pensando esta semana.',notes:'',status:'Pendiente'},
+    {id:'s209',sem:'S2',date:'2026-05-15',acct:'IG Empresa',fmt:'Post IG',pilar:'P5',title:'Las mujeres detrás de DotaNova — equipo y operación',angle:'Reconocimiento al equipo femenino de DotaNova',cta:'¿Conoces al equipo que hace posible DotaNova?',hookA:'Detrás de DotaNova hay mujeres que mueven la operación.',hookB:'Ellas son DotaNova.',notes:'Conecta con el Día de la Madre del lunes 11',status:'Pendiente'},
+    {id:'s210',sem:'S2',date:'2026-05-16',acct:'IG Personal',fmt:'Post IG',pilar:'P5',title:'Lo que el Día de la Madre me dejó pensando sobre el legado',angle:'Reflexión sábado: legado, familia y construcción',cta:'¿Qué legado estás construyendo?',hookA:'El Día de la Madre me hizo pensar en legado.',hookB:'Las personas que te formaron siguen viviendo en lo que construyes.',notes:'',status:'Pendiente'},
+    // S3 — Profundidad y Especialización (18–24 mayo)
+    {id:'s301',sem:'S3',date:'2026-05-18',acct:'IG Empresa',fmt:'Reel/Video',pilar:'P4',title:'[Collab S3] Así se ve nuestra dotación en campo: un proyecto real',angle:'Caso real: dotación DotaNova en proyecto activo',cta:'¿Tienes un proyecto próximo?',hookA:'Así se ve nuestra dotación en un proyecto real.',hookB:'Campo + seguridad + DotaNova.',notes:'Pieza collab S3',status:'Pendiente'},
+    {id:'s301b',sem:'S3',date:'2026-05-18',acct:'IG Personal',fmt:'Reel/Video',pilar:'P4',title:'[Collab S3] Dotación en campo — voz del jefe',angle:'El jefe narra el proyecto de campo en primera persona',cta:'¿Qué proyectos tienes este mes?',hookA:'Este es lo que hacemos en campo.',hookB:'Detrás de cada proyecto hay una historia.',notes:'Collab con IG Empresa S3',status:'Pendiente'},
+    {id:'s302',sem:'S3',date:'2026-05-19',acct:'LI Personal',fmt:'Post LI',pilar:'P1',title:'El error que casi me cuesta un cliente clave — y lo que aprendí',angle:'Storytelling: error real del jefe y aprendizaje resultante',cta:'¿Cuál fue tu error más costoso en los negocios?',hookA:'Cometí un error que casi me cuesta un cliente clave.',hookB:'El error que más me enseñó también fue el que más dolió.',notes:'',status:'Pendiente'},
+    {id:'s303',sem:'S3',date:'2026-05-19',acct:'LI Empresa',fmt:'Post LI',pilar:'P2',title:'Por qué las empresas del sector eléctrico necesitan dotación especializada',angle:'Educativo: dotación específica para el sector eléctrico',cta:'¿Tu empresa del sector eléctrico tiene la dotación correcta?',hookA:'El sector eléctrico tiene normas específicas de dotación.',hookB:'Una dotación genérica en el sector eléctrico puede costar vidas.',notes:'',status:'Pendiente'},
+    {id:'s304',sem:'S3',date:'2026-05-20',acct:'IG Empresa',fmt:'Video animado',pilar:'P4',title:'Video animado uniforme ep.3 — Sector eléctrico',angle:'Animación dotación especializada para sector eléctrico',cta:'¿Tu equipo tiene la protección adecuada?',hookA:'Ep.3: Dotación que salva vidas en el sector eléctrico.',hookB:'El sector eléctrico tiene sus propias reglas.',notes:'Ep. 3 de 4',status:'Pendiente'},
+    {id:'s305',sem:'S3',date:'2026-05-21',acct:'LI Personal',fmt:'Post LI',pilar:'P1',title:'Cómo construir cultura empresarial cuando el equipo trabaja en turnos',angle:'Liderazgo: construir cultura en equipos con turnos rotativos',cta:'¿Cómo mantienes la cultura en tu empresa?',hookA:'Construir cultura con turnos rotativos es un reto real.',hookB:'La cultura empresarial no espera al turno del día.',notes:'',status:'Pendiente'},
+    {id:'s306',sem:'S3',date:'2026-05-21',acct:'LI Empresa',fmt:'Carrusel',pilar:'P4',title:'¿Qué incluye una dotación completa para el sector eléctrico?',angle:'Educativo: checklist de dotación para sector eléctrico',cta:'Descarga nuestra guía de dotación eléctrica.',hookA:'¿Tu equipo tiene todo lo que necesita para trabajar en electricidad?',hookB:'Checklist: dotación completa para el sector eléctrico.',notes:'',status:'Pendiente'},
+    {id:'s307',sem:'S3',date:'2026-05-22',acct:'LI Personal',fmt:'Carrusel',pilar:'P6',title:'5 podcasts que escucho mientras gestiono la operación',angle:'Recomendaciones: podcasts de gestión, liderazgo y negocios',cta:'¿Cuál es tu podcast favorito de negocios?',hookA:'Estos 5 podcasts me acompañan mientras gestiono.',hookB:'Si no estás escuchando podcasts mientras trabajas, empiezas tarde.',notes:'',status:'Pendiente'},
+    {id:'s308',sem:'S3',date:'2026-05-22',acct:'IG Personal',fmt:'Carrusel',pilar:'P6',title:'Lo que estoy leyendo, escuchando y aplicando esta semana',angle:'Recomendaciones semanales S3',cta:'¿Qué estás consumiendo tú esta semana?',hookA:'Mi menú intelectual — semana 3 de mayo.',hookB:'Lo que me tiene pensando esta semana.',notes:'',status:'Pendiente'},
+    {id:'s309',sem:'S3',date:'2026-05-23',acct:'IG Personal',fmt:'Post IG',pilar:'P5',title:'Lo que significa construir algo que dura',angle:'Reflexión sábado S3: legado y visión empresarial de largo plazo',cta:'¿Qué estás construyendo que dure?',hookA:'Construir algo que dure es la decisión más difícil del empresario.',hookB:'No todo se mide en el trimestre.',notes:'',status:'Pendiente'},
+    // S4 — Cierre y Legado (25–31 mayo)
+    {id:'s401',sem:'S4',date:'2026-05-25',acct:'IG Personal',fmt:'Post IG',pilar:'P5',title:'Una decisión que tomé este mes — y por qué',angle:'Reflexión lunes S4: la decisión más importante del mes',cta:'¿Cuál fue tu decisión más importante de mayo?',hookA:'Este mes tomé una decisión que me costó. Y la volvería a tomar.',hookB:'Las mejores decisiones no siempre son las más fáciles.',notes:'',status:'Pendiente'},
+    {id:'s402',sem:'S4',date:'2026-05-26',acct:'LI Personal',fmt:'Post LI',pilar:'P5',title:'Lo que aprendí en mayo — y lo que cambia en junio',angle:'Balance del mes: aprendizajes personales y cambios para junio',cta:'¿Qué aprendiste tú en mayo?',hookA:'Mayo me dejó tres lecciones que no esperaba.',hookB:'El mejor balance de mes no es el financiero.',notes:'',status:'Pendiente'},
+    {id:'s403',sem:'S4',date:'2026-05-26',acct:'LI Empresa',fmt:'Post LI',pilar:'P4',title:'Cómo DotaNova acompañó proyectos en mayo — balance del mes',angle:'Institucional: resumen de actividad y logros de DotaNova en mayo',cta:'¿Tienes un proyecto para junio?',hookA:'Mayo fue un mes de proyectos reales. Aquí el balance.',hookB:'Así acompañamos a nuestros clientes en mayo.',notes:'',status:'Pendiente'},
+    {id:'s404',sem:'S4',date:'2026-05-27',acct:'IG Empresa',fmt:'Video animado',pilar:'P4',title:'Video animado uniforme ep.4 — Sector alimentos',angle:'Animación mostrando dotación para la industria alimentaria',cta:'¿Tienes equipos en el sector alimentos?',hookA:'Ep.4: Dotación para el sector alimentos.',hookB:'El sector alimentos tiene normas muy específicas.',notes:'Ep. 4 de 4 — cierre de la serie de videos animados',status:'Pendiente'},
+    {id:'s405',sem:'S4',date:'2026-05-28',acct:'LI Personal',fmt:'Post LI',pilar:'P1',title:'Gestionar una empresa en Colombia: lo que nadie te dice sobre competir',angle:'Liderazgo: realidades del mercado empresarial colombiano',cta:'¿Cómo compites tú en el mercado colombiano?',hookA:'Nadie te prepara para competir en Colombia.',hookB:'Gestionar una empresa aquí es un deporte de contacto.',notes:'',status:'Pendiente'},
+    {id:'s406',sem:'S4',date:'2026-05-28',acct:'LI Empresa',fmt:'Carrusel',pilar:'P2',title:'Por qué las empresas de construcción pierden dinero sin la dotación correcta',angle:'Educativo + comercial: ROI de la dotación correcta',cta:'Calcula cuánto te cuesta la dotación incorrecta.',hookA:'¿Cuánto le cuesta a tu empresa la dotación incorrecta?',hookB:'La dotación es inversión, no gasto.',notes:'',status:'Pendiente'},
+    {id:'s407',sem:'S4',date:'2026-05-29',acct:'LI Personal',fmt:'Carrusel',pilar:'P6',title:'Lo que más me sirvió en mayo — recomendaciones de cierre de mes',angle:'Recomendaciones finales: tools, libros, conceptos del mes',cta:'¿Qué te funcionó mejor en mayo?',hookA:'Cierre de mayo: lo que más me sirvió.',hookB:'Mayo termina. Estas son mis recomendaciones del mes.',notes:'',status:'Pendiente'},
+    {id:'s408',sem:'S4',date:'2026-05-29',acct:'IG Personal',fmt:'Carrusel',pilar:'P6',title:'Lo que estoy leyendo, escuchando y aplicando esta semana',angle:'Recomendaciones semanales — cierre mayo',cta:'¿Cómo cierras tú el mes?',hookA:'Última semana de mayo — lo que me tiene pensando.',hookB:'Mi menú intelectual de cierre de mes.',notes:'',status:'Pendiente'},
+    {id:'s409',sem:'S4',date:'2026-05-29',acct:'IG Empresa',fmt:'Post IG',pilar:'P4',title:'Así cerramos mayo en DotaNova — balance del mes',angle:'Cierre institucional mayo: logros, proyectos y próximos pasos',cta:'¿Listo para junio? Escríbenos.',hookA:'Mayo fue un mes intenso para DotaNova.',hookB:'Así cerramos el mes. Así arrancamos el próximo.',notes:'',status:'Pendiente'},
+    {id:'s410',sem:'S4',date:'2026-05-30',acct:'IG Personal',fmt:'Post IG',pilar:'P5',title:'Cerrando mayo — lo que el mes me dejó como persona y empresa',angle:'Reflexión final del mes: crecimiento personal y empresarial',cta:'¿Qué te llevás de mayo?',hookA:'Mayo se va. ¿Qué queda?',hookB:'Cerrar un mes bien es también una forma de liderazgo.',notes:'',status:'Pendiente'}
+  ],
+  tasks: [
+    {id:'t01',sem:'S1',date:'2026-05-07',proj:'1',projName:'Página Web',projColor:'#2563eb',tarea:'Tomar foto grupal del equipo',resp:'Isabella + Jefe',estado:'Pendiente',notas:''},
+    {id:'t02',sem:'S1',date:'2026-05-07',proj:'5',projName:'Ladrillos Deco',projColor:'#dc2626',tarea:'Revisar estado actual y documentar brechas del proyecto',resp:'Isabella',estado:'Pendiente',notas:'🚨 Proyecto atrasado'},
+    {id:'t03',sem:'S1',date:'2026-05-08',proj:'1',projName:'Página Web',projColor:'#2563eb',tarea:'Entregar fotos al encargado de tecnología',resp:'Isabella → Tecno',estado:'Pendiente',notas:''},
+    {id:'t04',sem:'S1',date:'2026-05-08',proj:'2',projName:'Tarjetas Pres.',projColor:'#d97706',tarea:'Definir moodboard y conceptos de diseño',resp:'Isabella',estado:'Pendiente',notas:''},
+    {id:'t05',sem:'S1',date:'2026-05-08',proj:'5',projName:'Ladrillos Deco',projColor:'#dc2626',tarea:'Reunión con jefe: revisar brechas y definir rumbo del proyecto',resp:'Isabella + Jefe',estado:'Pendiente',notas:''},
+    {id:'t06',sem:'S2',date:'2026-05-11',proj:'1',projName:'Página Web',projColor:'#2563eb',tarea:'Agendar reunión de revisión de la web',resp:'Isabella',estado:'Pendiente',notas:''},
+    {id:'t07',sem:'S2',date:'2026-05-13',proj:'5',projName:'Ladrillos Deco',projColor:'#dc2626',tarea:'Documentar cronograma de recuperación mayo–noviembre',resp:'Isabella',estado:'Pendiente',notas:''},
+    {id:'t08',sem:'S2',date:'2026-05-14',proj:'3',projName:'Obsequios Corp.',projColor:'#16a34a',tarea:'Reunión con jefe: definir política de stock de regalos corporativos',resp:'Isabella + Jefe',estado:'Pendiente',notas:''},
+    {id:'t09',sem:'S2',date:'2026-05-15',proj:'2',projName:'Tarjetas Pres.',projColor:'#d97706',tarea:'Primera propuesta de rediseño (gerente + equipo comercial)',resp:'Isabella',estado:'Pendiente',notas:''},
+    {id:'t10',sem:'S2',date:'2026-05-15',proj:'4',projName:'Workshop LCI',projColor:'#9333ea',tarea:'Diseñar estructura del reality: dinámica, reglas y premio',resp:'Isabella',estado:'Pendiente',notas:''},
+    {id:'t11',sem:'S3',date:'2026-05-20',proj:'1',projName:'Página Web',projColor:'#2563eb',tarea:'Reunión de revisión de la web',resp:'Isabella + Jefe + Tecno',estado:'Pendiente',notas:''},
+    {id:'t12',sem:'S3',date:'2026-05-21',proj:'2',projName:'Tarjetas Pres.',projColor:'#d97706',tarea:'Presentar propuesta al jefe para aprobación',resp:'Isabella + Jefe',estado:'Pendiente',notas:''},
+    {id:'t13',sem:'S3',date:'2026-05-22',proj:'3',projName:'Obsequios Corp.',projColor:'#16a34a',tarea:'Verificar y actualizar stock de agendas corporativas',resp:'Isabella',estado:'Pendiente',notas:''},
+    {id:'t14',sem:'S3',date:'2026-05-22',proj:'4',projName:'Workshop LCI',projColor:'#9333ea',tarea:'Contactar LCI y presentar propuesta del workshop',resp:'Isabella + Jefe',estado:'Pendiente',notas:''},
+    {id:'t15',sem:'S4',date:'2026-05-27',proj:'1',projName:'Página Web',projColor:'#2563eb',tarea:'Consolidar feedback y enviar ajustes finales a tecnología',resp:'Isabella → Tecno',estado:'Pendiente',notas:''},
+    {id:'t16',sem:'S4',date:'2026-05-28',proj:'4',projName:'Workshop LCI',projColor:'#9333ea',tarea:'Confirmar fecha y definir logística del workshop',resp:'Isabella + Jefe',estado:'Pendiente',notas:''},
+    {id:'t17',sem:'S4',date:'2026-05-28',proj:'2',projName:'Tarjetas Pres.',projColor:'#d97706',tarea:'Ajustes según feedback del jefe',resp:'Isabella',estado:'Pendiente',notas:''},
+    {id:'t18',sem:'S4',date:'2026-05-29',proj:'5',projName:'Ladrillos Deco',projColor:'#dc2626',tarea:'Cierre de mes: avance real vs. cronograma + ajustes',resp:'Isabella + Jefe',estado:'Pendiente',notas:''}
+  ]
+};
+
+// ═══════════════════════════════════════════════
+// CONFIG TABLES
+// ═══════════════════════════════════════════════
+const ACCT = {
+  'IG Empresa': {icon:'📸',color:'#e11d48',bg:'#fff1f2'},
+  'IG Personal':{icon:'👤',color:'#9333ea',bg:'#faf5ff'},
+  'LI Empresa': {icon:'🏢',color:'#0A66C2',bg:'#eff6ff'},
+  'LI Personal':{icon:'💼',color:'#1d4ed8',bg:'#eef2ff'}
+};
+const PILAR = {
+  P1:{name:'Liderazgo',      color:'#b91c1c',bg:'#fee2e2'},
+  P2:{name:'Educativo',      color:'#1d4ed8',bg:'#dbeafe'},
+  P3:{name:'Sostenibilidad', color:'#15803d',bg:'#dcfce7'},
+  P4:{name:'Producto',       color:'#c2410c',bg:'#ffedd5'},
+  P5:{name:'Humano',         color:'#6d28d9',bg:'#ede9fe'},
+  P6:{name:'Recomend.',      color:'#0e7490',bg:'#cffafe'}
+};
+const SEM_INFO = {
+  S1:{arc:'Arranque con Intención',  dates:'4–10 mayo'},
+  S2:{arc:'El Factor Humano',        dates:'11–17 mayo'},
+  S3:{arc:'Profundidad y Especialización', dates:'18–24 mayo'},
+  S4:{arc:'Cierre y Legado',         dates:'25–31 mayo'}
+};
+const STATUS_P = ['Pendiente','Creando','Listo','Aprobado','Publicado'];
+const STATUS_T = ['Pendiente','En curso','Completado','Bloqueado','Pausado'];
+const MONTHS_ES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const DAYS_ES   = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+
+// ═══════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════
+let curYM = '2026-05';
+let selectedDate = null;
+let curSem = 'S1';
+let openProjs = {};
+let cache = {};
+
+function md() { return getMonthData(curYM); }
+
+function getMonthData(ym) {
+  if (!cache[ym]) {
+    try {
+      const raw = localStorage.getItem('dn-v1-' + ym);
+      cache[ym] = raw ? JSON.parse(raw) : (ym === '2026-05' ? deepCopy(SEED_2026_05) : {pausedAccounts:[],pieces:[],tasks:[]});
+    } catch { cache[ym] = ym === '2026-05' ? deepCopy(SEED_2026_05) : {pausedAccounts:[],pieces:[],tasks:[]}; }
+  }
+  return cache[ym];
+}
+
+function save() {
+  try { localStorage.setItem('dn-v1-'+curYM, JSON.stringify(md())); } catch {}
+}
+
+function deepCopy(o) { return JSON.parse(JSON.stringify(o)); }
+function isPaused(acct) { return (md().pausedAccounts||[]).includes(acct); }
+
+function scP(s) {
+  return {Pendiente:'s-pend',Creando:'s-crea',Listo:'s-list',Aprobado:'s-apro',Publicado:'s-publ','En curso':'s-encu',Completado:'s-comp',Bloqueado:'s-bloq',Pausado:'s-paus'}[s]||'s-pend';
+}
+
+// ═══════════════════════════════════════════════
+// DRAG & DROP
+// ═══════════════════════════════════════════════
+let dragId = null;
+
+function onDragStart(e, id) {
+  dragId = id;
+  e.dataTransfer.effectAllowed = 'move';
+  setTimeout(() => { const el = document.getElementById('dcard-'+id); if(el) el.classList.add('dragging'); }, 0);
+}
+function onDragEnd(id) {
+  const el = document.getElementById('dcard-'+id);
+  if(el) el.classList.remove('dragging');
+  document.querySelectorAll('.pipe-col-body').forEach(c=>c.classList.remove('drag-over'));
+}
+function onDragOver(e, colKey) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  document.querySelectorAll('.pipe-col-body').forEach(c=>c.classList.remove('drag-over'));
+  const target = document.getElementById('col-'+colKey);
+  if(target) target.classList.add('drag-over');
+}
+function onDrop(e, colKey) {
+  e.preventDefault();
+  document.querySelectorAll('.pipe-col-body').forEach(c=>c.classList.remove('drag-over'));
+  if(!dragId) return;
+  const p = md().pieces.find(x=>x.id===dragId);
+  if(p) { p.status = colKey; save(); renderPipeline(); renderCalendar(); if(selectedDate) renderPanel(selectedDate); }
+  dragId = null;
+}
+
+// ═══════════════════════════════════════════════
+// STATUS CYCLING
+// ═══════════════════════════════════════════════
+function cyclePiece(id) {
+  const p = md().pieces.find(x=>x.id===id); if(!p) return;
+  p.status = STATUS_P[(STATUS_P.indexOf(p.status)+1) % STATUS_P.length];
+  save(); renderAll(); if(selectedDate) renderPanel(selectedDate);
+}
+function cycleTask(id) {
+  const t = md().tasks.find(x=>x.id===id); if(!t) return;
+  t.estado = STATUS_T[(STATUS_T.indexOf(t.estado)+1) % STATUS_T.length];
+  save(); renderAll(); if(selectedDate) renderPanel(selectedDate);
+}
+function advPiece(id,e) {
+  e.stopPropagation();
+  const p = md().pieces.find(x=>x.id===id); if(!p||isPaused(p.acct)) return;
+  const i = STATUS_P.indexOf(p.status);
+  if(i < STATUS_P.length-1) p.status = STATUS_P[i+1];
+  save(); renderPipeline();
+}
+
+// ═══════════════════════════════════════════════
+// MONTH NAV
+// ═══════════════════════════════════════════════
+function changeMonth(dir) {
+  let [y,m] = curYM.split('-').map(Number);
+  m += dir; if(m>12){m=1;y++;} if(m<1){m=12;y--;}
+  curYM = `${y}-${String(m).padStart(2,'0')}`;
+  selectedDate = null; curSem = 'S1';
+  document.getElementById('month-label').textContent = MONTHS_ES[m-1]+' '+y;
+  renderAll();
+}
+
+// ═══════════════════════════════════════════════
+// TAB SWITCH
+// ═══════════════════════════════════════════════
+function switchTab(t) {
+  ['cal','pipe','proj','ideas'].forEach(id=>{
+    document.getElementById('tab-'+id).classList.toggle('active',id===t);
+    document.getElementById('tc-'+id).classList.toggle('active',id===t);
+  });
+  if(t==='ideas') renderIdeas();
+}
+
+// ═══════════════════════════════════════════════
+// RENDER ALL
+// ═══════════════════════════════════════════════
+function renderAll() { renderPills(); renderCalendar(); renderPipeline(); renderProjects(); renderIdeas(); }
+
+// ═══════════════════════════════════════════════
+// ACCOUNT PILLS
+// ═══════════════════════════════════════════════
+function renderPills() {
+  document.getElementById('acct-pills-hdr').innerHTML = Object.entries(ACCT).map(([n,c])=>{
+    const p = isPaused(n);
+    return `<span class="apill${p?' paused':''}" style="background:${c.color}22;color:${c.color}">${c.icon} ${n.split(' ')[0]}${p?' ⏸':''}</span>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════════════
+// CALENDAR
+// ═══════════════════════════════════════════════
+function renderCalendar() {
+  const [y,m] = curYM.split('-').map(Number);
+  const data = md();
+
+  const byDate = {}, taskByDate = {};
+  data.pieces.forEach(p=>{ (byDate[p.date]||(byDate[p.date]=[])).push(p); });
+  data.tasks.forEach(t=>{ (taskByDate[t.date]||(taskByDate[t.date]=[])).push(t); });
+
+  const semByDate = {};
+  data.pieces.forEach(p=>{ semByDate[p.date]=p.sem; });
+
+  const todayStr = new Date().toISOString().slice(0,10);
+  const firstDow = new Date(y,m-1,1).getDay();
+  const firstMon = firstDow===0?6:firstDow-1;
+  const dim = new Date(y,m,0).getDate();
+  const total = Math.ceil((firstMon+dim)/7)*7;
+
+  let html = DAYS_ES.map(d=>`<div class="cal-day-hdr">${d}</div>`).join('');
+  let lastSem = null;
+
+  for(let i=0;i<total;i++){
+    const dn = i-firstMon+1;
+    const ds = (dn>=1&&dn<=dim)?`${y}-${String(m).padStart(2,'0')}-${String(dn).padStart(2,'0')}`:null;
+
+    if(i%7===0 && ds){
+      const sem = semByDate[ds];
+      if(sem && sem!==lastSem && SEM_INFO[sem]){
+        lastSem = sem;
+        html += `<div class="cal-week-row"><span class="cal-week-label">S${sem.slice(1)} · ${SEM_INFO[sem].arc}</span><span class="cal-week-arc">${SEM_INFO[sem].dates}</span></div>`;
+      }
+    }
+
+    if(!ds){html+=`<div class="cal-cell empty"></div>`;continue;}
+
+    const ps = byDate[ds]||[], ts = taskByDate[ds]||[];
+    const isToday = ds===todayStr, isSel = ds===selectedDate;
+
+    const badges = ps.map(p=>{
+      const c=ACCT[p.acct]||{color:'#666',bg:'#eee'};
+      const short = p.title.length>20?p.title.slice(0,20)+'…':p.title;
+      return `<div class="cal-badge${isPaused(p.acct)?' paused':''}" style="background:${c.bg};color:${c.color}" title="${p.acct}: ${p.title}">${c.icon} ${short}</div>`;
+    }).join('');
+
+    const dots = ts.length?`<div class="cal-task-dots">${ts.map(t=>`<div class="cal-tdot" style="background:${t.projColor}" title="${t.projName}: ${t.tarea}"></div>`).join('')}</div>`:'';
+
+    html+=`<div class="cal-cell${isToday?' today':''}${isSel?' selected':''}" onclick="selDay('${ds}')">
+      <div class="cal-day-num">${dn}</div>
+      <div class="cal-badges">${badges}</div>${dots}
+    </div>`;
+  }
+
+  document.getElementById('cal-grid-area').innerHTML = `<div class="cal-month-grid">${html}</div>`;
+}
+
+function selDay(ds) { selectedDate=ds; renderCalendar(); renderPanel(ds); }
+
+function renderPanel(ds) {
+  const [y,m,d] = ds.split('-').map(Number);
+  const dow = new Date(y,m-1,d).getDay();
+  const dayName = DAYS_ES[dow===0?6:dow-1];
+  document.getElementById('dp-title').textContent = `${dayName} ${d} de ${MONTHS_ES[m-1]}`;
+  document.getElementById('dp-sub').textContent = String(y);
+
+  const ps = md().pieces.filter(p=>p.date===ds);
+  const ts = md().tasks.filter(t=>t.date===ds);
+  let html = '';
+
+  if(ps.length){
+    html += `<div><div class="dp-section-hdr">📋 Contenido</div>`;
+    ps.forEach(p=>{
+      const c=ACCT[p.acct]||{color:'#666',bg:'#eee'};
+      const pc=PILAR[p.pilar]||{};
+      const paused=isPaused(p.acct);
+      html+=`<div class="dp-piece${paused?' paused':''}" style="border-left:3px solid ${c.color}">
+        <div class="dp-piece-acct" style="color:${c.color}">${c.icon} ${p.acct}${paused?' · ⏸ Descanso':''}</div>
+        <div class="dp-piece-title">${p.title}</div>
+        <div class="dp-piece-fmt">${p.fmt} <span style="background:${pc.bg||'#eee'};color:${pc.color||'#333'};padding:1px 5px;border-radius:3px;font-size:9px;font-weight:700">${pc.name||p.pilar}</span></div>
+        <button class="sbtn ${scP(p.status)}" onclick="cyclePiece('${p.id}')">${p.status}</button>
+      </div>`;
+    });
+    html+='</div>';
+  }
+
+  if(ts.length){
+    html+=`<div><div class="dp-section-hdr">🗂️ Proyectos</div>`;
+    ts.forEach(t=>{
+      html+=`<div class="dp-task" style="border-left:3px solid ${t.projColor}">
+        <div class="dp-task-proj" style="color:${t.projColor}">📁 ${t.projName}</div>
+        <div class="dp-task-name">${t.tarea}${t.notas.includes('🚨')?' 🚨':''}</div>
+        <div class="dp-task-resp">👤 ${t.resp}</div>
+        <button class="sbtn ${scP(t.estado)}" onclick="cycleTask('${t.id}')">${t.estado}</button>
+      </div>`;
+    });
+    html+='</div>';
+  }
+
+  if(!ps.length&&!ts.length) html='<div class="dp-empty">Sin actividades este día.</div>';
+  document.getElementById('dp-body').innerHTML=html;
+}
+
+// ═══════════════════════════════════════════════
+// PIPELINE
+// ═══════════════════════════════════════════════
+function renderPipeline() {
+  const data = md();
+  const sems = [...new Set(data.pieces.map(p=>p.sem))].sort();
+  if(!sems.includes(curSem)) curSem=sems[0]||'S1';
+
+  document.getElementById('week-btns').innerHTML = sems.map(s=>
+    `<button class="wbtn${s===curSem?' active':''}" onclick="selSem('${s}')">${s}</button>`
+  ).join('');
+  const info=SEM_INFO[curSem];
+  document.getElementById('pipe-arc-label').textContent = info?`${info.arc} · ${info.dates}`:'';
+
+  const semP = data.pieces.filter(p=>p.sem===curSem);
+  const cols={Pendiente:[],Creando:[],Listo:[],Aprobado:[],Publicado:[]};
+  semP.forEach(p=>{ const s=p.status||'Pendiente'; if(cols[s]) cols[s].push(p); else cols.Pendiente.push(p); });
+
+  const COLS=[
+    {k:'Pendiente',cls:'st-pend',lbl:'📥 Pendiente'},
+    {k:'Creando',  cls:'st-crea',lbl:'✏️ Creando'},
+    {k:'Listo',    cls:'st-list',lbl:'✅ Listo'},
+    {k:'Aprobado', cls:'st-apro',lbl:'👍 Aprobado'},
+    {k:'Publicado',cls:'st-publ',lbl:'🚀 Publicado'},
+  ];
+
+  document.getElementById('pipe-kanban').innerHTML = COLS.map(col=>{
+    const cards = cols[col.k].map(p=>{
+      const c=ACCT[p.acct]||{color:'#666',bg:'#eee'};
+      const pc=PILAR[p.pilar]||{};
+      const paused=isPaused(p.acct);
+      return `<div id="dcard-${p.id}" class="pc-card${paused?' paused':''}"
+        draggable="true"
+        ondragstart="onDragStart(event,'${p.id}')"
+        ondragend="onDragEnd('${p.id}')"
+        onclick="openModal('${p.id}')">
+        <button class="adv-btn" onclick="advPiece('${p.id}',event)" title="Avanzar etapa">→</button>
+        <div class="pc-card-acct" style="color:${c.color}">${c.icon} ${p.acct}${paused?' ⏸':''}</div>
+        <div class="pc-card-title">${p.title}</div>
+        <div class="pc-card-meta">
+          <span class="fmt-tag">${p.fmt}</span>
+          <span class="pilar-tag" style="background:${pc.bg||'#eee'};color:${pc.color||'#333'}">${pc.name||p.pilar}</span>
+        </div>
+      </div>`;
+    }).join('');
+    return `<div class="pipe-col">
+      <div class="pipe-col-hdr ${col.cls}">${col.lbl} <span style="opacity:.6">(${cols[col.k].length})</span></div>
+      <div id="col-${col.k}" class="pipe-col-body"
+        ondragover="onDragOver(event,'${col.k}')"
+        ondragleave="this.classList.remove('drag-over')"
+        ondrop="onDrop(event,'${col.k}')">
+        ${cards||'<div style="color:#94a3b8;font-size:10px;text-align:center;padding:12px 0">—</div>'}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function selSem(s){ curSem=s; renderPipeline(); }
+
+// ═══════════════════════════════════════════════
+// PIECE MODAL
+// ═══════════════════════════════════════════════
+function openModal(id) {
+  const p = md().pieces.find(x=>x.id===id); if(!p) return;
+  const c=ACCT[p.acct]||{color:'#666'};
+  const pc=PILAR[p.pilar]||{};
+  const paused=isPaused(p.acct);
+  const [y,m] = curYM.split('-').map(Number);
+
+  document.getElementById('modal-box').innerHTML=`
+    <div class="modal-hdr">
+      <div style="flex:1">
+        <div style="font-size:10px;font-weight:700;color:${c.color};margin-bottom:4px">${c.icon||''} ${p.acct}${paused?' · ⏸ Descanso':''}</div>
+        <h3>${p.title}</h3>
+      </div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    ${paused?`<div class="info-banner">⏸ Cuenta en descanso para ${MONTHS_ES[m-1]}. La pieza se conserva como plantilla para meses futuros.</div>`:''}
+    <div class="mf"><label>📅 Fecha · Semana</label><p>${p.date} · ${p.sem} · ${p.fmt} &nbsp;<span style="background:${pc.bg||'#eee'};color:${pc.color||'#333'};padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700">${pc.name||p.pilar}</span></p></div>
+    <div class="mf"><label>🎯 Ángulo editorial</label><p>${p.angle||'—'}</p></div>
+    <div class="mf"><label>📣 CTA</label><p>${p.cta||'—'}</p></div>
+    <div class="mf"><label>🪝 Hook A</label><textarea onchange="saveF('${id}','hookA',this.value)">${esc(p.hookA||'')}</textarea></div>
+    <div class="mf"><label>🪝 Hook B</label><textarea onchange="saveF('${id}','hookB',this.value)">${esc(p.hookB||'')}</textarea></div>
+    <div class="mf"><label>📝 Notas de producción</label><textarea onchange="saveF('${id}','notes',this.value)">${esc(p.notes||'')}</textarea></div>
+    <div class="mf"><label>Estado</label>
+      <select onchange="setPS('${id}',this.value)">${STATUS_P.map(s=>`<option${s===p.status?' selected':''}>${s}</option>`).join('')}</select>
+    </div>
+    <div class="modal-actions"><button class="btn-primary" onclick="closeModal()">Guardar y cerrar</button></div>`;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+function esc(s){ return s.replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function saveF(id,f,v){ const p=md().pieces.find(x=>x.id===id); if(p){p[f]=v;save();} }
+function setPS(id,s){ const p=md().pieces.find(x=>x.id===id); if(p){p.status=s;save();renderPipeline();renderCalendar();} }
+function closeModal(e){
+  if(e&&e.target!==document.getElementById('modal-overlay'))return;
+  document.getElementById('modal-overlay').classList.add('hidden');
+}
+
+// ═══════════════════════════════════════════════
+// PROJECTS
+// ═══════════════════════════════════════════════
+function renderProjects() {
+  const tasks = md().tasks;
+  const total=tasks.length, comp=tasks.filter(t=>t.estado==='Completado').length;
+  const enCurso=tasks.filter(t=>t.estado==='En curso').length, bloq=tasks.filter(t=>t.estado==='Bloqueado').length;
+
+  const projs={};
+  tasks.forEach(t=>{ if(!projs[t.proj]) projs[t.proj]={id:t.proj,name:t.projName,color:t.projColor,tasks:[]}; projs[t.proj].tasks.push(t); });
+
+  let html=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+    <div class="proj-summary">
+      <div class="proj-stat"><strong>${total}</strong><span>Total tareas</span></div>
+      <div class="proj-stat" style="border-color:#dcfce7"><strong style="color:#15803d">${comp}</strong><span>Completadas</span></div>
+      <div class="proj-stat" style="border-color:#fef3c7"><strong style="color:#92400e">${enCurso}</strong><span>En curso</span></div>
+      <div class="proj-stat" style="border-color:#fee2e2"><strong style="color:#b91c1c">${bloq}</strong><span>Bloqueadas</span></div>
+      <div class="proj-stat"><strong>${total?Math.round(comp/total*100):0}%</strong><span>Avance global</span></div>
+    </div>
+    <button class="proj-add-btn" onclick="openAddTaskModal()">+ Agregar tarea</button>
+  </div>`;
+
+  Object.values(projs).sort((a,b)=>a.id.localeCompare(b.id)).forEach(pr=>{
+    const pt=pr.tasks.length, pc=pr.tasks.filter(t=>t.estado==='Completado').length;
+    const pct=pt?Math.round(pc/pt*100):0, isOpen=openProjs[pr.id];
+    html+=`<div class="proj-card">
+      <div class="proj-card-hdr" onclick="togProj('${pr.id}')">
+        <div class="proj-dot" style="background:${pr.color}"></div>
+        <span class="proj-name">${pr.name}</span>
+        <div class="proj-bar"><div class="proj-fill" style="width:${pct}%;background:${pr.color}"></div></div>
+        <span class="proj-pct">${pct}%</span>
+        <span class="proj-chevron${isOpen?' open':''}">›</span>
+      </div>`;
+    if(isOpen){
+      html+=`<div class="proj-tasks">`;
+      pr.tasks.forEach(t=>{
+        html+=`<div class="proj-task-row">
+          <span class="proj-task-sem">${t.sem}</span>
+          <div class="proj-task-info">
+            <div class="proj-task-name">${t.tarea}${t.notas.includes('🚨')?' 🚨':''}</div>
+            <div class="proj-task-resp">👤 ${t.resp}</div>
+            <div class="proj-task-fecha">📅 ${t.date.slice(8)} mayo</div>
+          </div>
+          <button class="sbtn ${scP(t.estado)}" onclick="cycleTask('${t.id}')">${t.estado}</button>
+        </div>`;
+      });
+      html+=`</div>`;
+    }
+    html+=`</div>`;
+  });
+
+  document.getElementById('proj-wrap').innerHTML=html;
+}
+
+function togProj(id){ openProjs[id]=!openProjs[id]; renderProjects(); }
+
+// ═══════════════════════════════════════════════
+// SETTINGS
+// ═══════════════════════════════════════════════
+function openSettings(){
+  const paused=md().pausedAccounts||[];
+  const [y,m]=curYM.split('-').map(Number);
+  document.getElementById('modal-box').innerHTML=`
+    <div class="modal-hdr">
+      <h3>⚙ Configuración · ${MONTHS_ES[m-1]} ${y}</h3>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="mf">
+      <label>Cuentas activas este mes</label>
+      ${Object.entries(ACCT).map(([n,c])=>{
+        const off=paused.includes(n);
+        return `<div class="acct-toggle-row">
+          <span style="font-size:11px;font-weight:600">${c.icon} ${n}</span>
+          <button class="tog${off?'':' on'}" onclick="togAcct('${n}')"></button>
+        </div>`;
+      }).join('')}
+    </div>
+    <div class="modal-actions"><button class="btn-primary" onclick="closeModal()">Listo</button></div>`;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+function togAcct(name){
+  const d=md(); if(!d.pausedAccounts) d.pausedAccounts=[];
+  const i=d.pausedAccounts.indexOf(name);
+  if(i>=0) d.pausedAccounts.splice(i,1); else d.pausedAccounts.push(name);
+  save(); openSettings(); renderAll();
+}
+
+// ═══════════════════════════════════════════════
+// IDEAS
+// ═══════════════════════════════════════════════
+function addIdea() {
+  const inp = document.getElementById('idea-input');
+  const tag = document.getElementById('idea-tag');
+  const text = inp.value.trim();
+  if (!text) return;
+  const data = md();
+  if (!data.ideas) data.ideas = [];
+  data.ideas.unshift({
+    id: 'i' + Date.now(),
+    text,
+    tag: tag.value,
+    created: new Date().toLocaleDateString('es-CO',{day:'2-digit',month:'short'})
+  });
+  save();
+  inp.value = '';
+  tag.value = '';
+  renderIdeas();
+}
+
+function deleteIdea(id) {
+  const data = md();
+  data.ideas = (data.ideas||[]).filter(i=>i.id!==id);
+  save();
+  renderIdeas();
+}
+
+function renderIdeas() {
+  const el = document.getElementById('ideas-grid');
+  if (!el) return;
+  const ideas = md().ideas || [];
+  if (!ideas.length) {
+    el.innerHTML = '<div class="ideas-empty">💡 Aún no hay ideas guardadas.<br><span style="font-size:10px">Escribe una arriba y presiona Enter o + Añadir.</span></div>';
+    return;
+  }
+  el.innerHTML = ideas.map(idea => {
+    const cfg = idea.tag ? (ACCT[idea.tag]||{}) : {};
+    const tagHtml = idea.tag
+      ? `<span class="idea-card-tag" style="background:${cfg.bg||'#f1f5f9'};color:${cfg.color||'#475569'}">${cfg.icon||''} ${idea.tag}</span>`
+      : '';
+    return `<div class="idea-card" style="${idea.tag&&cfg.color?'border-top:3px solid '+cfg.color:''}">
+      <button class="idea-del" onclick="deleteIdea('${idea.id}')" title="Eliminar">✕</button>
+      ${tagHtml}
+      <div class="idea-card-text">${esc(idea.text)}</div>
+      <div class="idea-card-date">${idea.created}</div>
+    </div>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════════════
+// ADD TASK
+// ═══════════════════════════════════════════════
+function openAddTaskModal() {
+  const data = md();
+  const projs = {};
+  data.tasks.forEach(t => { if(!projs[t.proj]) projs[t.proj]={name:t.projName,color:t.projColor}; });
+  const projOptions = Object.entries(projs)
+    .map(([id,p])=>`<option value="${id}|${p.name}|${p.color}">${p.name}</option>`).join('');
+  const COLORS = ['#2563eb','#d97706','#16a34a','#9333ea','#dc2626','#0891b2','#0A0A0A','#db2777'];
+  const colorPicker = COLORS.map(c=>`<span onclick="selTaskColor(this,'${c}')" style="display:inline-block;width:18px;height:18px;border-radius:50%;background:${c};cursor:pointer;border:2px solid transparent;margin:2px" title="${c}"></span>`).join('');
+  const [y,m] = curYM.split('-');
+
+  document.getElementById('modal-box').innerHTML = `
+    <div class="modal-hdr">
+      <h3>+ Nueva tarea</h3>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="mf">
+      <label>Proyecto</label>
+      <select id="nt-proj" onchange="onProjChange(this)" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;background:#fff;font-family:inherit">
+        ${projOptions}
+        <option value="__new__">+ Nuevo proyecto…</option>
+      </select>
+    </div>
+    <div id="new-proj-fields" style="display:none">
+      <div class="mf"><label>Nombre del proyecto</label><input id="nt-projname" type="text" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;font-family:inherit" placeholder="Ej: Branding corporativo"></div>
+      <div class="mf"><label>Color</label><div id="nt-colorpicker">${colorPicker}</div><input type="hidden" id="nt-color" value="${COLORS[0]}"></div>
+    </div>
+    <div class="mf">
+      <label>Semana</label>
+      <select id="nt-sem" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;background:#fff;font-family:inherit">
+        <option>S1</option><option>S2</option><option>S3</option><option>S4</option>
+      </select>
+    </div>
+    <div class="mf">
+      <label>Fecha</label>
+      <input id="nt-date" type="date" value="${y}-${m}-01" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;font-family:inherit">
+    </div>
+    <div class="mf">
+      <label>Tarea</label>
+      <input id="nt-tarea" type="text" placeholder="¿Qué hay que hacer?" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;font-family:inherit">
+    </div>
+    <div class="mf">
+      <label>Responsable</label>
+      <input id="nt-resp" type="text" placeholder="Ej: Isabella, Isabella + Jefe" value="Isabella" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;font-family:inherit">
+    </div>
+    <div class="mf">
+      <label>Notas (opcional)</label>
+      <input id="nt-notas" type="text" placeholder="" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;font-family:inherit">
+    </div>
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="saveNewTask()">Guardar tarea</button>
+      <button class="btn-secondary" onclick="closeModal()">Cancelar</button>
+    </div>`;
+
+  // Set first color as selected
+  setTimeout(()=>{
+    const first = document.querySelector('#nt-colorpicker span');
+    if(first) first.style.borderColor='#0A0A0A';
+  },0);
+
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+function onProjChange(sel) {
+  document.getElementById('new-proj-fields').style.display = sel.value==='__new__'?'block':'none';
+}
+
+function selTaskColor(el, color) {
+  document.querySelectorAll('#nt-colorpicker span').forEach(s=>s.style.borderColor='transparent');
+  el.style.borderColor='#0A0A0A';
+  document.getElementById('nt-color').value = color;
+}
+
+function saveNewTask() {
+  const projSel = document.getElementById('nt-proj').value;
+  const tarea   = document.getElementById('nt-tarea').value.trim();
+  const resp    = document.getElementById('nt-resp').value.trim();
+  const date    = document.getElementById('nt-date').value;
+  const sem     = document.getElementById('nt-sem').value;
+  const notas   = document.getElementById('nt-notas').value.trim();
+  if (!tarea || !date) { alert('Completa al menos la tarea y la fecha.'); return; }
+
+  let projId, projName, projColor;
+  if (projSel === '__new__') {
+    projName  = document.getElementById('nt-projname').value.trim() || 'Nuevo proyecto';
+    projColor = document.getElementById('nt-color').value;
+    projId    = 'p' + Date.now();
+  } else {
+    [projId, projName, projColor] = projSel.split('|');
+  }
+
+  const data = md();
+  data.tasks.push({
+    id: 't' + Date.now(),
+    sem, date, proj: projId,
+    projName, projColor,
+    tarea, resp, estado: 'Pendiente', notas
+  });
+  save();
+  closeModal();
+  renderProjects();
+  renderCalendar();
+}
+
+// ═══════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════
+const [initY,initM] = curYM.split('-').map(Number);
+document.getElementById('month-label').textContent = MONTHS_ES[initM-1]+' '+initY;
+renderAll();
+</script>
+</body>
+</html>
