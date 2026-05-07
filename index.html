@@ -129,8 +129,22 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 
 /* ── PROJECTS ── */
 .proj-wrap{width:100%;height:100%;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
-.proj-add-btn{display:flex;align-items:center;gap:6px;padding:9px 14px;background:#0A0A0A;color:#F0BF4C;border:none;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;align-self:flex-start;transition:opacity .15s}
+.proj-add-btn{display:flex;align-items:center;gap:6px;padding:8px 13px;background:#0A0A0A;color:#F0BF4C;border:none;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;transition:opacity .15s}
 .proj-add-btn:hover{opacity:.85}
+.proj-new-btn{display:flex;align-items:center;gap:6px;padding:8px 13px;background:#f1f5f9;color:#475569;border:none;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;transition:all .15s}
+.proj-new-btn:hover{background:#e2e8f0}
+.proj-status{padding:2px 7px;border-radius:6px;font-size:9px;font-weight:700;white-space:nowrap}
+.ps-Activo{background:#dcfce7;color:#15803d}
+.ps-Pausado{background:#fef3c7;color:#92400e}
+.ps-Completado{background:#f1f5f9;color:#64748b}
+.proj-actions{display:flex;gap:2px;align-items:center;margin-left:auto}
+.pact-btn{background:none;border:none;cursor:pointer;padding:4px 6px;border-radius:5px;font-size:13px;color:#94a3b8;transition:all .15s;line-height:1}
+.pact-btn:hover{background:#f1f5f9;color:#475569}
+.pact-btn.del:hover{color:#ef4444;background:#fee2e2}
+.proj-notes{font-size:10px;color:#64748b;font-style:italic;padding:0 14px 8px;line-height:1.4}
+.task-date-span{cursor:pointer;text-decoration:underline dotted;color:#64748b}
+.task-date-span:hover{color:#0A0A0A}
+.task-date-inp{border:1px solid #e2e8f0;border-radius:4px;padding:1px 5px;font-size:9px;font-family:inherit;color:#475569;width:120px}
 
 /* ── IDEAS ── */
 .ideas-wrap{width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden}
@@ -398,6 +412,25 @@ let selectedDate = null;
 let curSem = 'S1';
 let openProjs = {};
 let cache = {};
+
+// ── GLOBAL PROJECTS (persist across months) ──────────────
+const DEFAULT_PROJECTS = [
+  {id:'1',name:'Página Web',      color:'#2563eb',status:'Pausado',  deadline:'2026-12',notes:'En pausa hasta entregar la dotación para poder tomar la foto del equipo'},
+  {id:'2',name:'Tarjetas Pres.',  color:'#d97706',status:'Pausado',  deadline:'2026-12',notes:'En pausa hasta completar la actualización del logo'},
+  {id:'3',name:'Obsequios Corp.', color:'#16a34a',status:'Pausado',  deadline:'2026-12',notes:'En pausa actualmente'},
+  {id:'4',name:'Workshop LCI',    color:'#9333ea',status:'Activo',   deadline:'2026-12',notes:''},
+  {id:'5',name:'Ladrillos Deco',  color:'#dc2626',status:'Activo',   deadline:'2026-11',notes:'🚨 Proyecto atrasado — cronograma de recuperación mayo–noviembre'},
+];
+
+function getProjects() {
+  try { const r=localStorage.getItem('dn-projects'); return r?JSON.parse(r):deepCopy(DEFAULT_PROJECTS); }
+  catch { return deepCopy(DEFAULT_PROJECTS); }
+}
+function saveProjects(projs) {
+  try { localStorage.setItem('dn-projects',JSON.stringify(projs)); } catch {}
+}
+function getProjById(id) { return getProjects().find(p=>p.id===id); }
+// ─────────────────────────────────────────────────────────
 
 function md() { return getMonthData(curYM); }
 
@@ -722,40 +755,68 @@ function renderProjects() {
   const total=tasks.length, comp=tasks.filter(t=>t.estado==='Completado').length;
   const enCurso=tasks.filter(t=>t.estado==='En curso').length, bloq=tasks.filter(t=>t.estado==='Bloqueado').length;
 
-  const projs={};
-  tasks.forEach(t=>{ if(!projs[t.proj]) projs[t.proj]={id:t.proj,name:t.projName,color:t.projColor,tasks:[]}; projs[t.proj].tasks.push(t); });
+  // Group current month tasks by project ID
+  const tasksByProj={};
+  tasks.forEach(t=>{ (tasksByProj[t.proj]||(tasksByProj[t.proj]=[])).push(t); });
 
-  let html=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+  // Get global projects (persist across months), filter out completed ones past deadline
+  const projects = getProjects().filter(p=>p.status!=='Completado' || (p.deadline&&p.deadline>=curYM));
+
+  let html=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:2px">
     <div class="proj-summary">
-      <div class="proj-stat"><strong>${total}</strong><span>Total tareas</span></div>
+      <div class="proj-stat"><strong>${total}</strong><span>Tareas este mes</span></div>
       <div class="proj-stat" style="border-color:#dcfce7"><strong style="color:#15803d">${comp}</strong><span>Completadas</span></div>
       <div class="proj-stat" style="border-color:#fef3c7"><strong style="color:#92400e">${enCurso}</strong><span>En curso</span></div>
       <div class="proj-stat" style="border-color:#fee2e2"><strong style="color:#b91c1c">${bloq}</strong><span>Bloqueadas</span></div>
-      <div class="proj-stat"><strong>${total?Math.round(comp/total*100):0}%</strong><span>Avance global</span></div>
+      <div class="proj-stat"><strong>${total?Math.round(comp/total*100):0}%</strong><span>Avance mes</span></div>
     </div>
-    <button class="proj-add-btn" onclick="openAddTaskModal()">+ Agregar tarea</button>
+    <div style="display:flex;gap:6px">
+      <button class="proj-new-btn" onclick="openNewProjectModal()">📁 Nuevo proyecto</button>
+      <button class="proj-add-btn" onclick="openAddTaskModal()">+ Agregar tarea</button>
+    </div>
   </div>`;
 
-  Object.values(projs).sort((a,b)=>a.id.localeCompare(b.id)).forEach(pr=>{
-    const pt=pr.tasks.length, pc=pr.tasks.filter(t=>t.estado==='Completado').length;
+  if(!projects.length){ html+='<div style="text-align:center;padding:30px;color:#94a3b8;font-size:11px">Sin proyectos activos. Crea uno con "Nuevo proyecto".</div>'; }
+
+  projects.forEach(pr=>{
+    const prTasks = tasksByProj[pr.id]||[];
+    const pt=prTasks.length, pc=prTasks.filter(t=>t.estado==='Completado').length;
     const pct=pt?Math.round(pc/pt*100):0, isOpen=openProjs[pr.id];
-    html+=`<div class="proj-card">
+    const [dlY,dlM]=pr.deadline?(pr.deadline.split('-')):[null,null];
+    const deadlineLabel = dlY?`Hasta ${MONTHS_ES[Number(dlM)-1]} ${dlY}`:'';
+
+    html+=`<div class="proj-card${pr.status==='Pausado'?' ':''}">
       <div class="proj-card-hdr" onclick="togProj('${pr.id}')">
-        <div class="proj-dot" style="background:${pr.color}"></div>
-        <span class="proj-name">${pr.name}</span>
-        <div class="proj-bar"><div class="proj-fill" style="width:${pct}%;background:${pr.color}"></div></div>
+        <div class="proj-dot" style="background:${pr.color}${pr.status==='Pausado'?';opacity:.6':''}"></div>
+        <span class="proj-name${pr.status==='Pausado'?' ':''}">${pr.name}</span>
+        <span class="proj-status ps-${pr.status}">${pr.status==='Pausado'?'⏸ ':''}${pr.status}</span>
+        ${deadlineLabel?`<span style="font-size:9px;color:#94a3b8;white-space:nowrap">${deadlineLabel}</span>`:''}
+        <div class="proj-actions" onclick="event.stopPropagation()">
+          <button class="pact-btn" onclick="openEditProjectModal('${pr.id}')" title="Editar proyecto">✏️</button>
+          <button class="pact-btn del" onclick="confirmDeleteProject('${pr.id}')" title="Eliminar proyecto">🗑</button>
+        </div>
+        <div class="proj-bar" style="margin-left:6px"><div class="proj-fill" style="width:${pct}%;background:${pr.color}"></div></div>
         <span class="proj-pct">${pct}%</span>
         <span class="proj-chevron${isOpen?' open':''}">›</span>
       </div>`;
+    if(pr.notes) html+=`<div class="proj-notes">${esc(pr.notes)}</div>`;
     if(isOpen){
       html+=`<div class="proj-tasks">`;
-      pr.tasks.forEach(t=>{
+      if(!prTasks.length){
+        html+=`<div style="color:#94a3b8;font-size:10px;text-align:center;padding:10px 0">Sin tareas en este mes. <button class="proj-add-btn" style="padding:4px 10px;font-size:10px;display:inline-flex" onclick="openAddTaskModal('${pr.id}')">+ Añadir</button></div>`;
+      }
+      prTasks.sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>{
+        const [ty,tm,td]=t.date.split('-');
         html+=`<div class="proj-task-row">
           <span class="proj-task-sem">${t.sem}</span>
           <div class="proj-task-info">
-            <div class="proj-task-name">${t.tarea}${t.notas.includes('🚨')?' 🚨':''}</div>
-            <div class="proj-task-resp">👤 ${t.resp}</div>
-            <div class="proj-task-fecha">📅 ${t.date.slice(8)} mayo</div>
+            <div class="proj-task-name">${esc(t.tarea)}${t.notas&&t.notas.includes('🚨')?' 🚨':''}</div>
+            <div class="proj-task-resp">👤 ${esc(t.resp)}</div>
+            <div class="proj-task-fecha" id="fecha-wrap-${t.id}">📅
+              <span class="task-date-span" onclick="startEditDate('${t.id}','${t.date}')" title="Clic para editar fecha">
+                ${td} de ${MONTHS_ES[Number(tm)-1]}
+              </span>
+            </div>
           </div>
           <button class="sbtn ${scP(t.estado)}" onclick="cycleTask('${t.id}')">${t.estado}</button>
         </div>`;
@@ -769,6 +830,22 @@ function renderProjects() {
 }
 
 function togProj(id){ openProjs[id]=!openProjs[id]; renderProjects(); }
+
+function startEditDate(taskId, currentDate) {
+  const wrap = document.getElementById('fecha-wrap-'+taskId);
+  if(!wrap) return;
+  wrap.innerHTML = `📅 <input class="task-date-inp" type="date" value="${currentDate}"
+    onchange="saveTaskDate('${taskId}',this.value)"
+    onblur="renderProjects()"
+    autofocus>`;
+  setTimeout(()=>{ const inp=wrap.querySelector('input'); if(inp) inp.focus(); },0);
+}
+
+function saveTaskDate(taskId, newDate) {
+  if(!newDate) return;
+  const t = md().tasks.find(x=>x.id===taskId);
+  if(t){ t.date=newDate; save(); renderProjects(); renderCalendar(); if(selectedDate) renderPanel(selectedDate); }
+}
 
 // ═══════════════════════════════════════════════
 // SETTINGS
@@ -854,109 +931,148 @@ function renderIdeas() {
 }
 
 // ═══════════════════════════════════════════════
-// ADD TASK
+// ADD TASK (uses global projects)
 // ═══════════════════════════════════════════════
-function openAddTaskModal() {
-  const data = md();
-  const projs = {};
-  data.tasks.forEach(t => { if(!projs[t.proj]) projs[t.proj]={name:t.projName,color:t.projColor}; });
-  const projOptions = Object.entries(projs)
-    .map(([id,p])=>`<option value="${id}|${p.name}|${p.color}">${p.name}</option>`).join('');
-  const COLORS = ['#2563eb','#d97706','#16a34a','#9333ea','#dc2626','#0891b2','#0A0A0A','#db2777'];
-  const colorPicker = COLORS.map(c=>`<span onclick="selTaskColor(this,'${c}')" style="display:inline-block;width:18px;height:18px;border-radius:50%;background:${c};cursor:pointer;border:2px solid transparent;margin:2px" title="${c}"></span>`).join('');
+const IFld = (id,ph,val='')=>`<input id="${id}" type="text" placeholder="${ph}" value="${val}" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;font-family:inherit">`;
+const ISel = (id,opts,val='')=>`<select id="${id}" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;background:#fff;font-family:inherit">${opts.map(o=>`<option${o===val?' selected':''}>${o}</option>`).join('')}</select>`;
+
+function openAddTaskModal(preselProjId='') {
+  const projs = getProjects().filter(p=>p.status!=='Completado');
   const [y,m] = curYM.split('-');
+  const projOptions = projs.map(p=>`<option value="${p.id}"${p.id===preselProjId?' selected':''}>${p.name}${p.status==='Pausado'?' (⏸)':''}</option>`).join('');
 
   document.getElementById('modal-box').innerHTML = `
-    <div class="modal-hdr">
-      <h3>+ Nueva tarea</h3>
-      <button class="modal-close" onclick="closeModal()">✕</button>
-    </div>
-    <div class="mf">
-      <label>Proyecto</label>
-      <select id="nt-proj" onchange="onProjChange(this)" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;background:#fff;font-family:inherit">
+    <div class="modal-hdr"><h3>+ Nueva tarea</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
+    <div class="mf"><label>Proyecto</label>
+      <select id="nt-proj" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;background:#fff;font-family:inherit">
         ${projOptions}
-        <option value="__new__">+ Nuevo proyecto…</option>
       </select>
     </div>
-    <div id="new-proj-fields" style="display:none">
-      <div class="mf"><label>Nombre del proyecto</label><input id="nt-projname" type="text" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;font-family:inherit" placeholder="Ej: Branding corporativo"></div>
-      <div class="mf"><label>Color</label><div id="nt-colorpicker">${colorPicker}</div><input type="hidden" id="nt-color" value="${COLORS[0]}"></div>
-    </div>
-    <div class="mf">
-      <label>Semana</label>
-      <select id="nt-sem" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;background:#fff;font-family:inherit">
-        <option>S1</option><option>S2</option><option>S3</option><option>S4</option>
-      </select>
-    </div>
-    <div class="mf">
-      <label>Fecha</label>
-      <input id="nt-date" type="date" value="${y}-${m}-01" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;font-family:inherit">
-    </div>
-    <div class="mf">
-      <label>Tarea</label>
-      <input id="nt-tarea" type="text" placeholder="¿Qué hay que hacer?" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;font-family:inherit">
-    </div>
-    <div class="mf">
-      <label>Responsable</label>
-      <input id="nt-resp" type="text" placeholder="Ej: Isabella, Isabella + Jefe" value="Isabella" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;font-family:inherit">
-    </div>
-    <div class="mf">
-      <label>Notas (opcional)</label>
-      <input id="nt-notas" type="text" placeholder="" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;font-family:inherit">
-    </div>
+    <div class="mf"><label>Semana</label>${ISel('nt-sem',['S1','S2','S3','S4'])}</div>
+    <div class="mf"><label>Fecha</label><input id="nt-date" type="date" value="${y}-${m}-01" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;font-family:inherit"></div>
+    <div class="mf"><label>Tarea</label>${IFld('nt-tarea','¿Qué hay que hacer?')}</div>
+    <div class="mf"><label>Responsable</label>${IFld('nt-resp','Ej: Isabella, Isabella + Jefe','Isabella')}</div>
+    <div class="mf"><label>Notas (opcional)</label>${IFld('nt-notas','')}</div>
     <div class="modal-actions">
       <button class="btn-primary" onclick="saveNewTask()">Guardar tarea</button>
       <button class="btn-secondary" onclick="closeModal()">Cancelar</button>
     </div>`;
-
-  // Set first color as selected
-  setTimeout(()=>{
-    const first = document.querySelector('#nt-colorpicker span');
-    if(first) first.style.borderColor='#0A0A0A';
-  },0);
-
   document.getElementById('modal-overlay').classList.remove('hidden');
 }
 
-function onProjChange(sel) {
-  document.getElementById('new-proj-fields').style.display = sel.value==='__new__'?'block':'none';
-}
-
-function selTaskColor(el, color) {
-  document.querySelectorAll('#nt-colorpicker span').forEach(s=>s.style.borderColor='transparent');
-  el.style.borderColor='#0A0A0A';
-  document.getElementById('nt-color').value = color;
-}
-
 function saveNewTask() {
-  const projSel = document.getElementById('nt-proj').value;
-  const tarea   = document.getElementById('nt-tarea').value.trim();
-  const resp    = document.getElementById('nt-resp').value.trim();
-  const date    = document.getElementById('nt-date').value;
-  const sem     = document.getElementById('nt-sem').value;
-  const notas   = document.getElementById('nt-notas').value.trim();
-  if (!tarea || !date) { alert('Completa al menos la tarea y la fecha.'); return; }
+  const projId = document.getElementById('nt-proj').value;
+  const tarea  = document.getElementById('nt-tarea').value.trim();
+  const resp   = document.getElementById('nt-resp').value.trim();
+  const date   = document.getElementById('nt-date').value;
+  const sem    = document.getElementById('nt-sem').value;
+  const notas  = document.getElementById('nt-notas').value.trim();
+  if(!tarea||!date){ alert('Completa al menos la tarea y la fecha.'); return; }
+  const proj = getProjById(projId)||{name:'Proyecto',color:'#64748b'};
+  md().tasks.push({id:'t'+Date.now(),sem,date,proj:projId,projName:proj.name,projColor:proj.color,tarea,resp,estado:'Pendiente',notas});
+  save(); closeModal(); renderProjects(); renderCalendar();
+}
 
-  let projId, projName, projColor;
-  if (projSel === '__new__') {
-    projName  = document.getElementById('nt-projname').value.trim() || 'Nuevo proyecto';
-    projColor = document.getElementById('nt-color').value;
-    projId    = 'p' + Date.now();
-  } else {
-    [projId, projName, projColor] = projSel.split('|');
-  }
+// ═══════════════════════════════════════════════
+// NEW / EDIT / DELETE PROJECT
+// ═══════════════════════════════════════════════
+const PALETTE = ['#2563eb','#d97706','#16a34a','#9333ea','#dc2626','#0891b2','#db2777','#0A0A0A','#0f766e','#b45309'];
 
-  const data = md();
-  data.tasks.push({
-    id: 't' + Date.now(),
-    sem, date, proj: projId,
-    projName, projColor,
-    tarea, resp, estado: 'Pendiente', notas
+function colorPickerHtml(selectedColor) {
+  return `<div id="cp-wrap" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px">
+    ${PALETTE.map(c=>`<span onclick="selColor(this,'${c}')" style="width:22px;height:22px;border-radius:50%;background:${c};cursor:pointer;border:2.5px solid ${c===selectedColor?'#0A0A0A':'transparent'};display:inline-block" data-color="${c}"></span>`).join('')}
+  </div><input type="hidden" id="cp-val" value="${selectedColor}">`;
+}
+function selColor(el,color){
+  document.querySelectorAll('#cp-wrap span').forEach(s=>s.style.borderColor='transparent');
+  el.style.borderColor='#0A0A0A';
+  document.getElementById('cp-val').value=color;
+}
+
+function projectFormHtml(pr={}) {
+  const statusOpts = ['Activo','Pausado','Completado'].map(s=>`<option${s===(pr.status||'Activo')?' selected':''}>${s}</option>`).join('');
+  return `
+    <div class="mf"><label>Nombre del proyecto</label>${IFld('np-name','Ej: Branding corporativo',pr.name||'')}</div>
+    <div class="mf"><label>Color</label>${colorPickerHtml(pr.color||PALETTE[0])}</div>
+    <div class="mf"><label>Estado</label><select id="np-status" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;background:#fff;font-family:inherit">${statusOpts}</select></div>
+    <div class="mf"><label>Deadline (mes límite)</label><input id="np-deadline" type="month" value="${pr.deadline||curYM}" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;font-family:inherit"></div>
+    <div class="mf"><label>Notas / motivo de pausa</label><textarea id="np-notes" style="width:100%;border:1.5px solid #e2e8f0;border-radius:6px;padding:6px 8px;font-size:11px;resize:vertical;min-height:55px;font-family:inherit">${esc(pr.notes||'')}</textarea></div>`;
+}
+
+function openNewProjectModal() {
+  document.getElementById('modal-box').innerHTML = `
+    <div class="modal-hdr"><h3>📁 Nuevo proyecto</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
+    ${projectFormHtml()}
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="saveNewProject()">Crear proyecto</button>
+      <button class="btn-secondary" onclick="closeModal()">Cancelar</button>
+    </div>`;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+function saveNewProject() {
+  const name = document.getElementById('np-name').value.trim();
+  if(!name){ alert('El proyecto necesita un nombre.'); return; }
+  const projs = getProjects();
+  projs.push({
+    id: 'p'+Date.now(),
+    name,
+    color: document.getElementById('cp-val').value,
+    status: document.getElementById('np-status').value,
+    deadline: document.getElementById('np-deadline').value,
+    notes: document.getElementById('np-notes').value.trim()
   });
-  save();
-  closeModal();
-  renderProjects();
-  renderCalendar();
+  saveProjects(projs); closeModal(); renderProjects();
+}
+
+function openEditProjectModal(id) {
+  const pr = getProjById(id); if(!pr) return;
+  document.getElementById('modal-box').innerHTML = `
+    <div class="modal-hdr"><h3>✏️ Editar proyecto</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
+    ${projectFormHtml(pr)}
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="saveEditProject('${id}')">Guardar cambios</button>
+      <button class="btn-secondary" onclick="closeModal()">Cancelar</button>
+    </div>`;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+function saveEditProject(id) {
+  const name = document.getElementById('np-name').value.trim();
+  if(!name){ alert('El proyecto necesita un nombre.'); return; }
+  const projs = getProjects();
+  const idx = projs.findIndex(p=>p.id===id);
+  if(idx<0) return;
+  const newColor = document.getElementById('cp-val').value;
+  projs[idx] = {...projs[idx], name, color:newColor,
+    status: document.getElementById('np-status').value,
+    deadline: document.getElementById('np-deadline').value,
+    notes: document.getElementById('np-notes').value.trim()
+  };
+  saveProjects(projs);
+  // Update task references in current month
+  md().tasks.forEach(t=>{ if(t.proj===id){ t.projName=name; t.projColor=newColor; } });
+  save(); closeModal(); renderProjects(); renderCalendar();
+}
+
+function confirmDeleteProject(id) {
+  const pr = getProjById(id); if(!pr) return;
+  document.getElementById('modal-box').innerHTML = `
+    <div class="modal-hdr"><h3>🗑 Eliminar proyecto</h3><button class="modal-close" onclick="closeModal()">✕</button></div>
+    <p style="font-size:12px;line-height:1.5;margin-bottom:16px">¿Estás segura de que quieres eliminar <strong>${esc(pr.name)}</strong>? Se eliminarán también todas las tareas de este proyecto en el mes actual.</p>
+    <div class="modal-actions">
+      <button class="btn-primary" style="background:#dc2626" onclick="deleteProject('${id}')">Sí, eliminar</button>
+      <button class="btn-secondary" onclick="closeModal()">Cancelar</button>
+    </div>`;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+function deleteProject(id) {
+  const projs = getProjects().filter(p=>p.id!==id);
+  saveProjects(projs);
+  const data = md();
+  data.tasks = data.tasks.filter(t=>t.proj!==id);
+  save(); closeModal(); renderProjects(); renderCalendar();
 }
 
 // ═══════════════════════════════════════════════
